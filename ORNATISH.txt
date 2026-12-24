@@ -1,0 +1,136 @@
+OBSERVER — sinf kompyuterlarini boshqarish dasturi (v1.1.2)
+==========================================================
+
+Papkada 2 ta fayl bor:
+  ObserverTeacher.exe — o'qituvchi paneli (faqat o'qituvchi kompyuteriga)
+  ObserverAgent.exe   — o'quvchi agenti (24 ta o'quvchi kompyuteriga)
+Qo'shimcha dastur (.NET va h.k.) kerak emas — Windows 11 ichida hammasi bor.
+
+1-QADAM. O'qituvchi kompyuteri
+  1. "Observer" papkasini masalan C:\Observer ga ko'chiring (ikkala .exe bir papkada tursin).
+  2. ObserverTeacher.exe ni oching. Windows "Brandmauer" (Firewall) so'rasa —
+     ikkala katakni (Private va Public) belgilab "Ruxsat berish" ni bosing.
+  3. Birinchi ochilganda maxfiy kalit yaratiladi:
+     %AppData%\ObserverTeacher\observer.key
+     Bu kalitni zaxiralab qo'ying (agar Windows qayta o'rnatilsa, shu kalit kerak bo'ladi —
+     uni ObserverTeacher.exe yoniga qo'ysangiz, dastur o'shani ishlatadi).
+
+2-QADAM. Fleshkaga agent paketini tayyorlash
+  O'qituvchi panelida: Sozlamalar → "Agent o'rnatish paketini saqlash (USB)..." → fleshkani tanlang.
+  Fleshkada "ObserverAgent" papkasi paydo bo'ladi (ObserverAgent.exe + observer.key).
+  DIQQAT: observer.key ni o'quvchilarga bermang — u bilan har kim buyruq yubora oladi.
+
+3-QADAM. Har bir o'quvchi kompyuteriga o'rnatish (bir marta, ~10 soniya)
+  1. Fleshkadagi ObserverAgent papkasini oching, ObserverAgent.exe ni ikki marta bosing.
+  2. "Ruxsat berasizmi?" (UAC) oynasida "Ha" ni bosing (administrator paroli kerak bo'lishi mumkin).
+  3. "Observer agenti o'rnatildi" xabari chiqadi. Tamom.
+  Agent Windows xizmati sifatida ishlaydi: kompyuter yoqilganda o'zi ishga tushadi,
+  o'quvchi (administrator bo'lmasa) uni yopa olmaydi.
+  Keyin o'qituvchi papkasidagi ObserverAgent.exe yangilansa, agentlar tarmoq orqali o'zi yangilanadi.
+
+  Maslahat: kompyuter nomlarini oldindan PC-01 ... PC-24 qilib qo'ysangiz
+  (Sozlamalar → Tizim → Haqida → "Bu kompyuterni qayta nomlash"), panelda tartibli ko'rinadi.
+
+FOYDALANISH
+  - Barcha ekranlar avtomatik topiladi va panelda chiqadi (1–5 soniya).
+  - Bosish — tanlash, Ctrl+bosish — bir nechtasini tanlash, bo'sh joyga bosish — tanlovni bekor qilish.
+  - Hech narsa tanlanmagan bo'lsa, tugmalar HAMMA kompyuterga ta'sir qiladi.
+  - Ikki marta bosish — katta oyna (yuqori sifat). U yerda "Boshqarish" ni yoqsangiz,
+    sichqoncha va klaviatura bilan o'quvchi kompyuterini boshqarasiz.
+  - Qulflash / Ochish — ekranni matn bilan to'sib qo'yadi, klaviatura va sichqoncha ishlamaydi.
+  - Xabar — o'quvchi ekranida xabar oynasi chiqadi.
+  - Ekranimni ko'rsatish — sizning ekraningiz o'quvchilarda to'liq ekranda ko'rinadi.
+    To'xtatish uchun burchakdagi qizil "Namoyishni to'xtatish" tugmasini bosing.
+  - O'chirish / Qayta yuklash / Chiqish — tasdiqlashdan keyin bajariladi.
+  - Bloklash — o'yinlar ro'yxati. "Bloklash yoqilgan" belgilansa, ro'yxatdagi dasturlar
+    har 2 soniyada yopiladi. Jarayon nomini Vazifalar dispetcheri → "Tafsilotlar" dan oling.
+  - Qidirish — kompyuterlar ko'rinmasa, tarmoqni qayta tekshiradi.
+
+WAKE-ON-LAN (masofadan yoqish)
+  Har bir kompyuterda bir marta sozlash kerak:
+  1. BIOS/UEFI da "Wake on LAN" / "Power On by PCI-E" ni yoqing.
+  2. Qurilmalar dispetcheri → Tarmoq adapteri → Xususiyatlar → "Quvvat boshqaruvi":
+     "Bu qurilmaga kompyuterni uyg'otishga ruxsat berish" ni belgilang.
+  3. Boshqarish paneli → Quvvat → "Tezkor ishga tushirish (Fast startup)" ni o'chiring.
+  Kompyuter kamida bir marta panelda ko'ringan bo'lishi kerak (MAC manzili eslab qolinadi).
+
+O'CHIRISH (agentni olib tashlash)
+  Administrator sifatida buyruq satrida:
+  "C:\Program Files\Observer\ObserverAgent.exe" --uninstall
+
+LOGLAR VA DIAGNOSTIKA (muammo bo'lsa sababini topish uchun)
+  Dastur har bir qadamni logga yozadi: ishga tushish, tarmoq, portlar, ulanishlar,
+  kalit tekshiruvi, buyruqlar va har qanday kutilmagan xato.
+
+  O'qituvchi kompyuteri:
+    - Log: %AppData%\ObserverTeacher\logs\teacher.log
+      (Sozlamalar → "Loglar papkasini ochish")
+    - Sozlamalar → "Diagnostika hisobotini saqlash" — ish stoliga bitta .txt fayl saqlaydi:
+      tarmoq, barcha kompyuterlar holati, har biri nima uchun ulanmagani, firewall, oxirgi loglar.
+    - Ulanmagan kompyuter plitkasida sababi to'q sariq rangda yoziladi, masalan:
+        "javob yo'q" — kompyuter o'chiq yoki tarmoqda emas;
+        "agent ishlamayapti" — xizmat to'xtagan;
+        "KALIT MOS EMAS" — agent boshqa kalit bilan o'rnatilgan, yangi paket bilan qayta o'rnating.
+
+  O'quvchi kompyuteri:
+    - Log: C:\ProgramData\Observer\agent.log (faqat administrator o'qiy oladi)
+    - Fleshkadagi diagnostika.bat ni bosing (administrator ruxsati so'raladi) —
+      hisobot fleshkadagi "loglar" papkasiga saqlanadi va Bloknotda ochiladi:
+      xizmat holati, kalit izi, portlar, firewall, tarmoq profili, oxirgi loglar.
+    - Har o'rnatishdan keyin fleshkada loglar\ornatish-KOMPYUTERNOMI.txt qoladi
+      (natija: MUVAFFAQIYATLI yoki XATO va sababi).
+
+  "Kalit izi" — kalitning qisqa belgisi (masalan 3FA9C21B). O'qituvchi va agent
+  izlari bir xil bo'lishi kerak. Kalitning o'zini oshkor qilmaydi.
+
+  Muammo chiqsa, shu .txt fayllarni menga yuboring — sababini aniq topamiz.
+
+YANGILANISH (o'z serveringizdan, qayta o'rnatishsiz) — v1.1.0 dan boshlab
+  Dastur yangi versiyani o'zi yuklab oladi va o'zini almashtiradi. O'quvchi kompyuterlaridagi
+  agentlar esa o'qituvchi paneliga ulanganda tarmoq orqali o'zi yangilanadi.
+  O'chirib qayta o'rnatish kerak emas.
+
+  Xavfsizlik: har bir yangilanish sizning maxfiy kalitingiz bilan imzolanadi. Dastur imzosi
+  mos kelmagan faylni o'rnatmaydi — server buzilsa ham, begona dastur o'quvchi
+  kompyuterlariga tarqalmaydi.
+
+  A) BIR MARTA SOZLASH
+    1. Serveringizda (yoki saytingizda) bo'sh papka oching, masalan:
+         https://saytingiz.uz/observer/
+       HTTPS bo'lsa yaxshi, oddiy HTTP ham ishlaydi (imzo baribir tekshiriladi).
+    2. O'qituvchi panelida: Sozlamalar → "Yangilanish manzili (server)..." →
+       shu manzilni yozing → Saqlash.
+    3. Sozlamalar → "Yangilanish paketini tayyorlash (server uchun)..." birinchi marta
+       bosilganda maxfiy imzo kaliti yaratiladi:
+         %AppData%\ObserverTeacher\yangilanish-imzo.key   — MAXFIY, fleshkaga zaxiralang,
+                                                          hech kimga bermang, serverga qo'ymang!
+         yangilanish-ochiq.key (dastur yonida)            — ochiq kalit, sir emas.
+       Agar paketni BOSHQA kompyuterda (masalan, uyda) tayyorlasangiz: o'sha yerda yaratilgan
+       yangilanish-ochiq.key faylini maktabdagi ObserverTeacher.exe yoniga ko'chirib qo'ying.
+
+  B) HAR SAFAR YANGI VERSIYA CHIQQANDA
+    1. Yangi versiya zip'ini oching (masalan, Observer-v1.2.0 papkasi).
+    2. O'qituvchi panelida: Sozlamalar → "Yangilanish paketini tayyorlash (server uchun)..."
+       → yangi papkani tanlang → "Nima yangi" matnini yozing (ixtiyoriy) → Tayyorlash.
+    3. Papka ichida "serverga-yuklash" papkasi paydo bo'ladi, unda 3 ta fayl:
+         latest.json, teacher-1.2.0.bin, agent-1.2.0.bin
+       Shu 3 faylni serverdagi papkaga yuklang (eski latest.json ustidan).
+    4. Tamom. O'qituvchi paneli ochilganda yangilanishni o'zi tekshiradi va
+       "Yangi versiya mavjud. Yangilansinmi?" deb so'raydi. "Ha" — dastur yopilib, yangisi ochiladi.
+       Qo'lda tekshirish: Sozlamalar → "Yangilanishni tekshirish".
+    Agentlar: yangi panel ochilgach har bir o'quvchi kompyuteri ulanishi bilan yangilanadi
+    (Sozlamalar → "Hamma agentlarni yangilash" bilan darhol ham yuborish mumkin).
+
+  Eslatmalar:
+    - Observer papkasi C:\Observer kabi oddiy papkada bo'lsin (Program Files ichida bo'lsa,
+      dastur o'zini almashtira olmaydi).
+    - Agar yangilanish xato bersa, sababi xabarda va teacher.log da yoziladi
+      ("Serverga ulanib bo'lmadi", "IMZO MOS EMAS", "SHA-256 mos emas" va h.k.).
+    - v1.0.1 da yangilanish yo'q, shuning uchun v1.1.0 ni bir marta qo'lda qo'yasiz:
+      ObserverTeacher.exe va ObserverAgent.exe ni eskilarining ustidan ko'chiring.
+
+MUAMMO BO'LSA
+  - Agent jurnali: C:\ProgramData\Observer\agent.log (administrator ko'ra oladi).
+  - Windows Defender/SmartScreen ogohlantirsa: "Batafsil" → "Baribir ishga tushirish".
+  - Tarmoq portlari: UDP 47810 (topish), TCP 47811 (boshqaruv). Agent o'rnatilganda
+    Firewall qoidasi avtomatik qo'shiladi.

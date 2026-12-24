@@ -1,0 +1,17 @@
+# Build natijalari
+bin/
+obj/
+.vs/
+*.user
+*.zip
+serverga-yuklash/
+
+# Maxfiy kalitlar - hech qachon GitHub'ga chiqmasin
+*.key
+update-url.txt
+
+# Loglar va tizim fayllari
+*.log
+loglar/
+.DS_Store
+Thumbs.db
