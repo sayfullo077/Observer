@@ -15,16 +15,25 @@ namespace Observer.Agent
         Process worker;
         uint workerSession = uint.MaxValue;
 
-        public AgentService() { ServiceName = Paths.ServiceName; CanStop = true; CanShutdown = true; }
+        public AgentService() { ServiceName = Paths.ServiceName; CanStop = false; CanShutdown = true; } // a plain "Stop" is refused, see Guard
 
         protected override void OnStart(string[] args)
         {
             Log.W("service start");
+            Guard.HardenSelf();
             thread = new Thread(Loop) { IsBackground = true };
             thread.Start();
         }
 
         protected override void OnStop() { Log.W("service stop"); stop.Set(); KillWorker(); }
+
+        protected override void OnCustomCommand(int command)
+        {
+            if (command != Guard.StopCommand) return;
+            if (!Guard.StopAllowed()) { Log.W("DIQQAT: ruxsatsiz to'xtatish urinishi rad etildi"); return; }
+            Log.W("ruxsat berilgan to'xtatish (o'rnatish/yangilash)");
+            Stop();
+        }
         protected override void OnShutdown() { stop.Set(); }
 
         void Loop()
@@ -54,7 +63,7 @@ namespace Observer.Agent
                     fails++;
                     if (fails < 5 || fails % 50 == 0) Log.W($"XATO worker'ni ishga tushirib bo'lmadi (urinish {fails}): " + ex.Message);
                 }
-                stop.WaitOne(3000);
+                stop.WaitOne(1000);
             }
         }
 

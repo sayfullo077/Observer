@@ -9,12 +9,15 @@ namespace Observer.Teacher
     {
         readonly Station st;
         readonly PictureBox pic;
-        readonly ToolStripButton ctl;
+        readonly ToolStripButton ctl, mirror;
+        readonly Func<System.Collections.Generic.List<Station>> others;
         DateTime lastMove;
 
-        public ViewerForm(Station st)
+        /// others: the PCs that repeat this PC's mouse/keyboard when "Hammaga takrorlash" is on.
+        public ViewerForm(Station st, Func<System.Collections.Generic.List<Station>> others, bool mirrorOn, Action<Station> showProcs)
         {
             this.st = st;
+            this.others = others;
             Text = st.Name + " — Observer";
             Size = new Size(1280, 800);
             StartPosition = FormStartPosition.CenterScreen;
@@ -29,7 +32,17 @@ namespace Observer.Teacher
                 Log.W($"masofadan boshqarish {st.Name}: " + (ctl.Checked ? "yoqildi" : "o'chirildi"));
             };
             ts.Items.Add(ctl);
+            mirror = new ToolStripButton("Hammaga takrorlash: O'CHIQ") { CheckOnClick = true, ToolTipText = "Yoqilsa, shu oynadagi sichqoncha va klaviatura harakatlari barcha (yoki tanlangan) kompyuterlarda bir vaqtda takrorlanadi. Kompyuterlar ekrani bir xil o'lchamda bo'lsa aniq ishlaydi." };
+            mirror.CheckedChanged += (s, e) =>
+            {
+                mirror.Text = "Hammaga takrorlash: " + (mirror.Checked ? "YOQIQ" : "O'CHIQ");
+                if (mirror.Checked) ctl.Checked = true;
+                Text = st.Name + " — Observer" + (mirror.Checked ? "   (harakatlar hamma kompyuterda takrorlanmoqda)" : "");
+                Log.W($"hammaga takrorlash ({st.Name} orqali): " + (mirror.Checked ? "yoqildi" : "o'chirildi"));
+            };
+            ts.Items.Add(mirror);
             ts.Items.Add(new ToolStripSeparator());
+            ts.Items.Add("Dasturlar", null, (s, e) => showProcs?.Invoke(st));
             ts.Items.Add("Qulflash", null, (s, e) => st.Conn?.SendAsync(Proto.Lock, Proto.Build(w => w.Write("Diqqat! O'qituvchini tinglang."))));
             ts.Items.Add("Ochish", null, (s, e) => st.Conn?.SendAsync(Proto.Unlock, new byte[0]));
             ts.Items.Add("Xabar", null, (s, e) =>
@@ -52,12 +65,20 @@ namespace Observer.Teacher
             Controls.Add(ts);
 
             Application.AddMessageFilter(this);
+            if (mirrorOn) mirror.Checked = true;
             FormClosed += (s, e) => { Application.RemoveMessageFilter(this); pic.Image?.Dispose(); };
         }
 
         public void SetImage(Image img)
         {
             var old = pic.Image; pic.Image = img; old?.Dispose();
+        }
+
+        System.Collections.Generic.IEnumerable<Conn> Targets()
+        {
+            if (st.Conn != null) yield return st.Conn;
+            if (!mirror.Checked || others == null) yield break;
+            foreach (var o in others()) if (o != st && o.Online) yield return o.Conn;
         }
 
         void Mouse(byte kind, MouseEventArgs e)
@@ -72,7 +93,8 @@ namespace Observer.Teacher
             byte btn = (byte)(e.Button == MouseButtons.Right ? 1 : e.Button == MouseButtons.Middle ? 2 : 0);
             int delta = e.Delta;
             var payload = Proto.Build(bw => { bw.Write(kind); bw.Write(btn); bw.Write(x); bw.Write(y); bw.Write(delta); });
-            if (kind == 0) st.Conn.SendDroppable(Proto.Mouse, payload); else st.Conn.SendAsync(Proto.Mouse, payload);
+            foreach (var c in Targets())
+                if (kind == 0) c.SendDroppable(Proto.Mouse, payload); else c.SendAsync(Proto.Mouse, payload);
         }
 
         // Forward keyboard to the student while this window is active and control is on.
@@ -84,7 +106,8 @@ namespace Observer.Teacher
             {
                 ushort vk = (ushort)m.WParam.ToInt64();
                 bool down = m.Msg == WM_KEYDOWN || m.Msg == WM_SYSKEYDOWN;
-                st.Conn.SendAsync(Proto.Key, Proto.Build(w => { w.Write(vk); w.Write(down); }));
+                var payload = Proto.Build(w => { w.Write(vk); w.Write(down); });
+                foreach (var c in Targets()) c.SendAsync(Proto.Key, payload);
                 return true;
             }
             return false;

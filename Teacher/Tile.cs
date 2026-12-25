@@ -44,8 +44,12 @@ namespace Observer.Teacher
             {
                 using (var f = new Font("Segoe UI", 10))
                 using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                    g.DrawString(St.Online ? "Yuklanmoqda..." : "O'chiq / aloqa yo'q" + (string.IsNullOrEmpty(St.LastError) ? "" : "\n\n" + St.LastError), f,
-                        string.IsNullOrEmpty(St.LastError) || St.Online ? Brushes.Gray : Brushes.Orange, area, sf);
+                {
+                    bool dropped = !St.Online && St.DroppedAt != default;
+                    string t = St.Online ? "Yuklanmoqda..." : dropped ? "ALOQA UZILDI  " + St.DroppedAt.ToString("HH:mm") : "O'chiq / aloqa yo'q";
+                    if (!St.Online && !string.IsNullOrEmpty(St.LastError)) t += "\n\n" + St.LastError;
+                    g.DrawString(t, f, dropped ? Brushes.OrangeRed : string.IsNullOrEmpty(St.LastError) || St.Online ? Brushes.Gray : Brushes.Orange, area, sf);
+                }
             }
             if (St.Locked && St.Online)
             {
@@ -54,6 +58,16 @@ namespace Observer.Teacher
                 {
                     g.FillRectangle(b, area.X, area.Y, 70, 20);
                     g.DrawString("QULFLANGAN", f, Brushes.White, area.X + 2, area.Y + 2);
+                }
+            }
+            if (St.Online && St.LastEvent.Length > 0 && (DateTime.Now - St.LastEventAt).TotalSeconds < 30)
+            {
+                using (var f = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+                using (var b = new SolidBrush(Color.FromArgb(220, 230, 120, 0)))
+                {
+                    var r = new Rectangle(area.X, area.Bottom - 22, area.Width, 22);
+                    g.FillRectangle(b, r);
+                    TextRenderer.DrawText(g, St.LastEvent, f, r, Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
                 }
             }
             var dot = St.Online ? Color.LimeGreen : Color.Gray;

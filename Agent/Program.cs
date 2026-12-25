@@ -32,6 +32,7 @@ namespace Observer.Agent
                         return 0;
                     case "--diag":
                         if (!EnsureAdmin(args)) return 1;
+                        Guard.AllowStop();   // pauses protection mode for 5 min so cmd/diagnostics are not closed
                         Diag.Run();
                         return 0;
                     case "--uninstall":

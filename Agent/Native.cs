@@ -75,5 +75,26 @@ namespace Observer.Agent
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+
+        // ---- process info / security ----
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        public static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, int revision, out IntPtr sd, out int size);
+        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool SetKernelObjectSecurity(IntPtr h, int info, IntPtr sd);
+        [DllImport("kernel32.dll")] public static extern IntPtr LocalFree(IntPtr p);
+
+        public static string ImagePath(int pid)
+        {
+            IntPtr h = OpenProcess(0x1000 /*PROCESS_QUERY_LIMITED_INFORMATION*/, false, pid);
+            if (h == IntPtr.Zero) return "";
+            try
+            {
+                var sb = new StringBuilder(1024); int n = sb.Capacity;
+                return QueryFullProcessImageName(h, 0, sb, ref n) ? sb.ToString() : "";
+            }
+            finally { CloseHandle(h); }
+        }
     }
 }

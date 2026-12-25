@@ -23,6 +23,19 @@ namespace Observer.Agent
         LockScreen lockScreen;
         StreamScreen streamScreen;
         string lockMessage = "";
+        // every connected teacher panel, for pushing events (blocked program, tamper attempt...)
+        readonly System.Collections.Generic.List<Action<byte, byte[]>> teachers = new System.Collections.Generic.List<Action<byte, byte[]>>();
+
+        void Report(string text)
+        {
+            Action<byte, byte[]>[] list;
+            lock (teachers) list = teachers.ToArray();
+            var p = Proto.Build(w => w.Write(text));
+            foreach (var t in list) { try { t(Proto.Event, p); } catch { } }
+        }
+
+        /// per-connection state
+        class Session { public byte[] LastShotHash; }
 
         public int Run()
         {
@@ -31,12 +44,15 @@ namespace Observer.Agent
             {
                 if (!created) { Log.W("worker already running"); return 0; }
                 ScreenCap.SetProcessDPIAware();
+                Guard.HardenSelf();
                 Log.W($"WORKER v{Version} sessiya={Process.GetCurrentProcess().SessionId} foydalanuvchi='{User()}' MAC={Mac()} {Log.SysInfo()}");
                 try { key = Proto.LoadKey(Paths.KeyFile); }
                 catch (Exception ex) { Log.Ex("kalitni o'qib bo'lmadi (" + Paths.KeyFile + ") — agentni qayta o'rnating", ex); throw; }
                 Log.W("kalit izi=" + Log.KeyFingerprint(key) + "  ekran=" + ScreenCap.ScreenW + "x" + ScreenCap.ScreenH);
                 desk = new DesktopThread();
                 blocker = new Blocker();
+                blocker.Killed += (n, why) => Report((why.StartsWith("himoya") ? "Himoya: yopildi " : "Taqiqlangan dastur yopildi: ") + n + (why.Contains("(") ? " " + why.Substring(why.IndexOf('(')) : ""));
+                Guard.WatchService(Report);
 
                 Application.EnableVisualStyles();
                 ui = new Form { ShowInTaskbar = false, Opacity = 0, FormBorderStyle = FormBorderStyle.None, Size = new System.Drawing.Size(1, 1) };
@@ -125,6 +141,7 @@ namespace Observer.Agent
         {
             string who = c.Client.RemoteEndPoint?.ToString();
             var wlock = new object();
+            Action<byte, byte[]> send = null;
             try
             {
                 c.NoDelay = true;
@@ -143,7 +160,9 @@ namespace Observer.Agent
                 }
                 c.ReceiveTimeout = 0;
                 Log.W("o'qituvchi ulandi " + who);
-                Action<byte, byte[]> send = (type, p) => { lock (wlock) Proto.WriteFrame(s, type, p); };
+                send = (type, p) => { lock (wlock) Proto.WriteFrame(s, type, p); };
+                var session = new Session();
+                lock (teachers) teachers.Add(send);
                 send(Proto.Info, Proto.Build(w =>
                 {
                     w.Write(Environment.MachineName); w.Write(Mac()); w.Write(Version); w.Write(User());
@@ -153,7 +172,7 @@ namespace Observer.Agent
                 while (true)
                 {
                     Proto.ReadFrame(s, out var type, out var p);
-                    Handle(type, p, send);
+                    Handle(type, p, send, session);
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is SocketException || ex is ObjectDisposedException)
@@ -161,20 +180,53 @@ namespace Observer.Agent
                 Log.W("aloqa uzildi " + who + ": " + (ex.InnerException?.Message ?? ex.Message));
             }
             catch (Exception ex) { Log.W("client " + who + ": " + ex); }
-            finally { try { c.Close(); } catch { } }
+            finally
+            {
+                lock (teachers) teachers.Remove(send);
+                try { c.Close(); } catch { }
+            }
+        }
+
+        /// Programs running in the student's session (not Windows' own background services).
+        byte[] ProcessList()
+        {
+            var rows = new System.Collections.Generic.List<(int pid, string name, string title, long mem, string path, string desc, string orig)>();
+            int mySession = Process.GetCurrentProcess().SessionId;
+            foreach (var pr in Process.GetProcesses())
+            {
+                try
+                {
+                    if (pr.SessionId != mySession) continue;
+                    string path = Native.ImagePath(pr.Id);
+                    if (path.EndsWith("\\ObserverAgent.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    string title = ""; try { title = pr.MainWindowTitle; } catch { }
+                    string desc = "";
+                    try { if (path.Length > 0) desc = FileVersionInfo.GetVersionInfo(path).FileDescription ?? ""; } catch { }
+                    var ids = blocker.FileIds(path);
+                    long mem = 0; try { mem = pr.WorkingSet64; } catch { }
+                    rows.Add((pr.Id, pr.ProcessName, title, mem, path, desc.Trim(), ids.FirstOrDefault() ?? ""));
+                }
+                catch { }
+                finally { pr.Dispose(); }
+            }
+            return Proto.Build(w =>
+            {
+                w.Write(rows.Count);
+                foreach (var x in rows) { w.Write(x.pid); w.Write(x.name); w.Write(x.title); w.Write(x.mem); w.Write(x.path); w.Write(x.desc); w.Write(x.orig); }
+            });
         }
 
         static string CmdName(byte t) => t switch
         {
             Proto.Lock => "qulflash", Proto.Unlock => "qulfni ochish", Proto.Power => "quvvat", Proto.Message => "xabar",
             Proto.StreamStart => "namoyish boshlandi", Proto.StreamStop => "namoyish to'xtadi", Proto.BlockList => "bloklash ro'yxati",
-            Proto.Update => "yangilanish", _ => "tur " + t
+            Proto.Update => "yangilanish", Proto.Protect => "himoya rejimi", Proto.KillProc => "dasturni yopish", _ => "tur " + t
         };
 
-        void Handle(byte type, byte[] p, Action<byte, byte[]> send)
+        void Handle(byte type, byte[] p, Action<byte, byte[]> send, Session session)
         {
             var r = Proto.Reader(p);
-            if (type != Proto.GetScreen && type != Proto.Mouse && type != Proto.Key && type != Proto.StreamFrame && type != Proto.Ping)
+            if (type != Proto.GetScreen && type != Proto.Mouse && type != Proto.Key && type != Proto.StreamFrame && type != Proto.Ping && type != Proto.GetProcs)
                 Log.W("buyruq: " + CmdName(type));
             switch (type)
             {
@@ -186,6 +238,14 @@ namespace Observer.Agent
                     int w = 0, h = 0; byte[] jpg;
                     try { jpg = desk.Invoke(() => ScreenCap.CaptureJpeg(maxW, q, out w, out h)); }
                     catch (Exception ex) { Log.Throttled("cap", "XATO ekranni olish: " + ex.Message, 300); jpg = new byte[0]; }
+                    // unchanged screen: send an empty picture, the teacher keeps the previous one (saves network)
+                    if (jpg.Length > 0)
+                    {
+                        byte[] hash;
+                        using (var md5 = System.Security.Cryptography.MD5.Create()) hash = md5.ComputeHash(jpg);
+                        if (session.LastShotHash != null && Proto.FixedEquals(hash, session.LastShotHash)) jpg = new byte[0];
+                        else session.LastShotHash = hash;
+                    }
                     send(Proto.Screen, Proto.Build(bw => { bw.Write(w); bw.Write(h); bw.Write(jpg.Length); bw.Write(jpg); }));
                     break;
                 }
@@ -254,6 +314,30 @@ namespace Observer.Agent
                 {
                     bool en = r.ReadBoolean(); string list = r.ReadString();
                     blocker.Set(en, list);
+                    break;
+                }
+
+                case Proto.Protect:
+                    blocker.SetProtect(r.ReadBoolean());
+                    break;
+
+                case Proto.GetProcs:
+                    send(Proto.Procs, ProcessList());
+                    break;
+
+                case Proto.KillProc:
+                {
+                    int pid = r.ReadInt32(); string name = r.ReadString();
+                    try
+                    {
+                        using (var pr = Process.GetProcessById(pid))
+                        {
+                            if (!string.Equals(pr.ProcessName, name, StringComparison.OrdinalIgnoreCase) || pr.SessionId == 0) break;
+                            pr.Kill();
+                            Log.W("o'qituvchi yopdi: " + name + " pid=" + pid);
+                        }
+                    }
+                    catch (Exception ex) { Log.W("yopib bo'lmadi " + name + ": " + ex.Message); }
                     break;
                 }
 

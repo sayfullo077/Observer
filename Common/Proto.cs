@@ -14,9 +14,10 @@ namespace Observer
 
         // teacher -> agent
         public const byte GetScreen = 1, Lock = 2, Unlock = 3, Power = 4, Message = 5, Mouse = 6, Key = 7,
-            StreamStart = 8, StreamFrame = 9, StreamStop = 10, BlockList = 11, Update = 12, Ping = 13;
+            StreamStart = 8, StreamFrame = 9, StreamStop = 10, BlockList = 11, Update = 12, Ping = 13,
+            GetProcs = 14, KillProc = 15, Protect = 16;   // v1.2
         // agent -> teacher
-        public const byte Screen = 101, Info = 102, Pong = 103;
+        public const byte Screen = 101, Info = 102, Pong = 103, Procs = 104, Event = 105;
         // handshake
         public const byte Challenge = 200, Auth = 201;
 

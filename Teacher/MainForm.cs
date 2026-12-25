@@ -21,6 +21,7 @@ namespace Observer.Teacher
         readonly FlowLayoutPanel grid;
         readonly ToolStripStatusLabel status;
         readonly ToolStripButton btnStream;
+        readonly ToolStripLabel targetLbl;
         readonly ManualResetEvent kick = new ManualResetEvent(false);
         Broadcaster broadcaster;
         byte[] agentBytes; Version agentVersion;
@@ -42,11 +43,18 @@ namespace Observer.Teacher
                 ts.Items.Add(b);
                 return b;
             }
+            targetLbl = new ToolStripLabel { Font = new Font("Segoe UI", 10, FontStyle.Bold), Margin = new Padding(4, 1, 10, 1),
+                ToolTipText = "Tugmalar kimga ta'sir qiladi. Hech biri tanlanmasa — HAMMAGA. Tanlash: kompyuterga bosing, Ctrl+bosish — bir nechtasini; bo'sh joyga bosish — tanlovni bekor qilish." };
+            targetLbl.Click += (s, e) => ClearSelection();
+            ts.Items.Add(targetLbl);
+            ts.Items.Add(new ToolStripSeparator());
             B("Qulflash", "Tanlangan (yoki hamma) kompyuterlarni qulflash", LockSelected);
             B("Ochish", "Qulfni ochish", () => ForTargets(c => c.SendAsync(Proto.Unlock, new byte[0]), st => st.Locked = false, "qulfni ochish"));
             B("Xabar", "Xabar yuborish", SendMessage);
             btnStream = B("Ekranimni ko'rsatish", "O'qituvchi ekranini o'quvchilarga namoyish qilish", ToggleStream);
             B("Boshqarish", "Tanlangan kompyuterni katta oynada ko'rish va boshqarish", () => { var st = Selected().FirstOrDefault(s => s.Online); if (st != null) OpenViewer(st); else Info("Avval bitta onlayn kompyuterni tanlang (ustiga bosing)."); });
+            B("Hammani boshqarish", "Bitta oynada ishlang — sichqoncha va klaviatura harakatlari barcha (yoki tanlangan) kompyuterlarda bir vaqtda takrorlanadi", ControlAll);
+            B("Dasturlar", "Tanlangan kompyuterda ishlayotgan dasturlar: yopish yoki taqiqlash", () => { var st = Selected().FirstOrDefault(s => s.Online); if (st != null) ShowProcs(st); else Info("Avval bitta onlayn kompyuterni tanlang (ustiga bosing)."); });
             ts.Items.Add(new ToolStripSeparator());
             B("O'chirish", "Kompyuterlarni o'chirish", () => Power(0, "o'chirilsinmi"));
             B("Qayta yuklash", "Qayta yuklash", () => Power(1, "qayta yuklansinmi"));
@@ -177,6 +185,8 @@ namespace Observer.Teacher
         {
             var m = new ContextMenuStrip { Font = new Font("Segoe UI", 10) };
             m.Items.Add("Katta oynada ko'rish / boshqarish", null, (s, e) => { var st = Selected().FirstOrDefault(x => x.Online); if (st != null) OpenViewer(st); });
+            m.Items.Add("Ishlayotgan dasturlar...", null, (s, e) => { var st = Selected().FirstOrDefault(x => x.Online); if (st != null) ShowProcs(st); });
+            m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Qulflash", null, (s, e) => LockSelected());
             m.Items.Add("Qulfni ochish", null, (s, e) => ForTargets(c => c.SendAsync(Proto.Unlock, new byte[0]), st => st.Locked = false, "qulfni ochish"));
             m.Items.Add("Xabar yuborish", null, (s, e) => SendMessage());
@@ -242,7 +252,7 @@ namespace Observer.Teacher
             st.Ip = c.Ip;
             if (!string.IsNullOrEmpty(c.Info.Mac)) st.Mac = c.Info.Mac;
             st.Version = c.Info.Version; st.User = c.Info.User; st.Locked = c.Info.Locked;
-            st.LastError = "";
+            st.LastError = ""; st.DroppedAt = default;
             Log.W($"ulandi: {st.Name} {c.Ip} v{st.Version} foydalanuvchi='{st.User}' qulf={st.Locked}");
             c.HiRes = viewers.ContainsKey(st);
             c.ScreenReceived += (cc, img) => BeginInvoke(new Action(() =>
@@ -255,10 +265,18 @@ namespace Observer.Teacher
             {
                 Log.W($"uzildi: {st.Name} {cc.Ip}: {cc.LastError}");
                 if (cc == st.Conn) st.LastError = cc.LastError;
+                // not switched off by the teacher -> show when it dropped (cable pulled, agent stopped...)
+                if (cc == st.Conn && (DateTime.Now - st.PowerSentAt).TotalMinutes > 3) st.DroppedAt = DateTime.Now;
                 st.Tile.ClearImage(); UpdateStatus();
             }));
             c.Start();
+            c.EventReceived += (cc, text) => BeginInvoke(new Action(() =>
+            {
+                Log.W($"hodisa {st.Name}: {text}");
+                st.LastEvent = text; st.LastEventAt = DateTime.Now; st.Tile.Invalidate();
+            }));
             c.SendAsync(Proto.BlockList, Proto.Build(w => { w.Write(Settings.BlockEnabled); w.Write(Settings.BlockList); }));
+            c.SendAsync(Proto.Protect, Proto.Build(w => w.Write(Settings.Protect)));
             broadcaster?.Join(c);
             if (agentBytes != null && Version.TryParse(st.Version, out var v0) && v0 < agentVersion && !st.UpdateSent)
             {
@@ -325,8 +343,10 @@ namespace Observer.Teacher
         void UpdateStatus()
         {
             int on = stations.Values.Count(s => s.Online), sel = Selected().Count();
+            targetLbl.Text = sel == 0 ? $"Kimga: HAMMAGA ({on})" : $"Kimga: tanlangan {sel} ta  ✕";
+            targetLbl.ForeColor = sel == 0 ? Color.FromArgb(0, 110, 40) : Color.FromArgb(0, 90, 200);
             status.Text = $"Onlayn: {on} / {stations.Count}     Tanlangan: {sel}" + (sel == 0 ? "  (hech biri tanlanmagan — amallar hammaga qo'llanadi)" : "") +
-                          (broadcaster != null ? "     Ekran namoyish qilinmoqda" : "") + (Settings.BlockEnabled ? "     Bloklash yoqilgan" : "") +
+                          (broadcaster != null ? "     Ekran namoyish qilinmoqda" : "") + (Settings.BlockEnabled ? "     Bloklash yoqilgan" : "") + (Settings.Protect ? "     Himoya yoqilgan" : "") +
                           (dupNames ? "     DIQQAT: bir nechta kompyuterning nomi bir xil — nomlarini PC-01, PC-02 ... qilib o'zgartiring" : "");
             foreach (var s in stations.Values) s.Tile.Invalidate();
         }
@@ -353,7 +373,7 @@ namespace Observer.Teacher
             if (MessageBox.Show(this, $"{t.Count} ta kompyuter {what}?\n\n" + string.Join(", ", t.Select(s => s.Name)), "Tasdiqlash",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             Log.W($"quvvat buyrug'i {action} -> " + string.Join(", ", t.Select(s => s.Name)));
-            foreach (var st in t) st.Conn.SendAsync(Proto.Power, new[] { action });
+            foreach (var st in t) { st.PowerSentAt = DateTime.Now; st.Conn.SendAsync(Proto.Power, new[] { action }); }
         }
 
         void WakeSelected()
@@ -391,10 +411,52 @@ namespace Observer.Teacher
             UpdateStatus();
         }
 
-        void OpenViewer(Station st)
+        void ControlAll()
+        {
+            var t = Targets();
+            if (t.Count == 0) { Info("Onlayn kompyuter yo'q."); return; }
+            Log.W("hammani boshqarish -> " + string.Join(", ", t.Select(s => s.Name)));
+            OpenViewer(t[0], true);
+        }
+
+        readonly Dictionary<Station, ProcessForm> procForms = new Dictionary<Station, ProcessForm>();
+
+        void ShowProcs(Station st)
+        {
+            if (procForms.TryGetValue(st, out var f)) { f.Activate(); return; }
+            f = new ProcessForm(st, Ban);
+            procForms[st] = f;
+            f.FormClosed += (s, e) => procForms.Remove(st);
+            f.Show(this);
+        }
+
+        /// Adds a program (and the name built into its exe, in case it was renamed) to the block list of every PC.
+        void Ban(ProcInfo p)
+        {
+            var list = Settings.BlockList.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            foreach (var n in new[] { p.Name, p.Original })
+                if (!string.IsNullOrWhiteSpace(n) && !list.Contains(n, StringComparer.OrdinalIgnoreCase)) list.Add(n);
+            Settings.BlockList = string.Join("\n", list);
+            Settings.BlockEnabled = true;
+            Settings.SaveBlock();
+            Log.W("taqiqlandi: " + p.Name + (p.Original.Length > 0 ? " / " + p.Original : ""));
+            PushBlock();
+        }
+
+        void PushBlock()
+        {
+            foreach (var st in stations.Values.Where(s => s.Online))
+            {
+                st.Conn.SendAsync(Proto.BlockList, Proto.Build(w => { w.Write(Settings.BlockEnabled); w.Write(Settings.BlockList); }));
+                st.Conn.SendAsync(Proto.Protect, Proto.Build(w => w.Write(Settings.Protect)));
+            }
+            UpdateStatus();
+        }
+
+        void OpenViewer(Station st, bool mirror = false)
         {
             if (viewers.TryGetValue(st, out var v)) { v.Activate(); return; }
-            v = new ViewerForm(st);
+            v = new ViewerForm(st, Targets, mirror, ShowProcs);
             viewers[st] = v;
             if (st.Conn != null) st.Conn.HiRes = true;
             v.FormClosed += (s, e) => { viewers.Remove(st); if (st.Conn != null) st.Conn.HiRes = false; };
@@ -405,10 +467,8 @@ namespace Observer.Teacher
         {
             if (!Dialogs.BlockList()) return;
             Settings.SaveBlock();
-            Log.W("bloklash: yoqilgan=" + Settings.BlockEnabled + " ro'yxat=" + Settings.BlockList.Replace("\n", ","));
-            foreach (var st in stations.Values.Where(s => s.Online))
-                st.Conn.SendAsync(Proto.BlockList, Proto.Build(w => { w.Write(Settings.BlockEnabled); w.Write(Settings.BlockList); }));
-            UpdateStatus();
+            Log.W("bloklash: yoqilgan=" + Settings.BlockEnabled + " himoya=" + Settings.Protect + " ro'yxat=" + Settings.BlockList.Replace("\n", ","));
+            PushBlock();
         }
 
         void ExportPackage()

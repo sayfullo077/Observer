@@ -24,17 +24,19 @@ namespace Observer.Teacher
         public static bool BlockList()
         {
             using (var f = new Form { Text = "Taqiqlangan dasturlar", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false, MinimizeBox = false, ClientSize = new Size(480, 470), Font = new Font("Segoe UI", 10) })
+                MaximizeBox = false, MinimizeBox = false, ClientSize = new Size(480, 540), Font = new Font("Segoe UI", 10) })
             {
                 var cb = new CheckBox { Text = "Bloklash yoqilgan (ro'yxatdagi dasturlar avtomatik yopiladi)", Checked = Settings.BlockEnabled, Left = 12, Top = 10, Width = 460 };
-                var l = new Label { Text = "Har qatorga bitta jarayon nomi (Vazifalar dispetcheri → Tafsilotlar, .exe siz):", Left = 12, Top = 40, Width = 460, Height = 40 };
-                var tb = new TextBox { Text = Settings.BlockList.Replace("\n", "\r\n"), Left = 12, Top = 82, Width = 456, Height = 330, Multiline = true, ScrollBars = ScrollBars.Vertical };
-                var ok = new Button { Text = "Saqlash", DialogResult = DialogResult.OK, Left = 280, Width = 90, Top = 426 };
-                var cancel = new Button { Text = "Bekor", DialogResult = DialogResult.Cancel, Left = 378, Width = 90, Top = 426 };
-                f.Controls.AddRange(new Control[] { cb, l, tb, ok, cancel });
+                var pr = new CheckBox { Text = "Himoya rejimi: o'quvchida Task Manager, cmd, PowerShell, regedit va\nxizmatlar oynasi ochilmaydi (Observer'ni to'xtatishga urinishning oldini oladi)", Checked = Settings.Protect, Left = 12, Top = 438, Width = 460, Height = 44 };
+                var l = new Label { Text = "Har qatorga bitta dastur nomi (.exe siz). Nomini o'zgartirib qo'yilgan bo'lsa ham taniladi. Ro'yxatga qo'shishning oson yo'li: kompyuter ustida o'ng tugma → \"Ishlayotgan dasturlar\".", Left = 12, Top = 36, Width = 460, Height = 56 };
+                var tb = new TextBox { Text = Settings.BlockList.Replace("\n", "\r\n"), Left = 12, Top = 94, Width = 456, Height = 330, Multiline = true, ScrollBars = ScrollBars.Vertical };
+                var ok = new Button { Text = "Saqlash", DialogResult = DialogResult.OK, Left = 280, Width = 90, Top = 496 };
+                var cancel = new Button { Text = "Bekor", DialogResult = DialogResult.Cancel, Left = 378, Width = 90, Top = 496 };
+                f.Controls.AddRange(new Control[] { cb, l, tb, pr, ok, cancel });
                 f.CancelButton = cancel;
                 if (f.ShowDialog() != DialogResult.OK) return false;
                 Settings.BlockEnabled = cb.Checked;
+                Settings.Protect = pr.Checked;
                 Settings.BlockList = tb.Text.Replace("\r", "");
                 return true;
             }

@@ -16,6 +16,9 @@ namespace Observer.Teacher
 
         public static byte[] Key;
         public static bool BlockEnabled;
+        /// Protection mode: Task Manager, cmd, PowerShell, regedit... are closed on student PCs.
+        public static bool Protect = true;
+        static string ProtectFile => Path.Combine(Dir, "protect.txt");
         public static string BlockList = string.Join("\n", new[] {
             "RobloxPlayerBeta", "Minecraft.Windows", "MinecraftLauncher", "steam", "EpicGamesLauncher",
             "FortniteClient-Win64-Shipping", "GTA5", "cs2", "csgo", "dota2", "LeagueClient", "VALORANT",
@@ -32,6 +35,7 @@ namespace Observer.Teacher
                 else File.WriteAllText(KeyFile, Proto.NewKeyText());
             }
             Key = Proto.LoadKey(KeyFile);
+            if (File.Exists(ProtectFile)) Protect = File.ReadAllText(ProtectFile).Trim() != "0";
             if (File.Exists(BlockFile))
             {
                 var lines = File.ReadAllLines(BlockFile);
@@ -41,6 +45,7 @@ namespace Observer.Teacher
 
         public static void SaveBlock()
         {
+            try { File.WriteAllText(ProtectFile, Protect ? "1" : "0"); } catch { }
             File.WriteAllLines(BlockFile, new[] { BlockEnabled ? "1" : "0" }.Concat(BlockList.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0)));
         }
 

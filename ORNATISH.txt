@@ -1,4 +1,4 @@
-OBSERVER — sinf kompyuterlarini boshqarish dasturi (v1.1.2)
+OBSERVER — sinf kompyuterlarini boshqarish dasturi (v1.2.0)
 ==========================================================
 
 Papkada 2 ta fayl bor:
@@ -84,6 +84,44 @@ LOGLAR VA DIAGNOSTIKA (muammo bo'lsa sababini topish uchun)
   izlari bir xil bo'lishi kerak. Kalitning o'zini oshkor qilmaydi.
 
   Muammo chiqsa, shu .txt fayllarni menga yuboring — sababini aniq topamiz.
+
+v1.2 YANGI IMKONIYATLAR
+  Hammaga birdaniga
+    - Asboblar panelining boshida "Kimga: HAMMAGA (N)" yozuvi turadi. Hech narsa tanlanmagan
+      bo'lsa, Qulflash / Xabar / O'chirish va boshqa tugmalar HAMMA kompyuterga ta'sir qiladi.
+      Kompyuter tanlansa, "Kimga: tanlangan N ta" bo'ladi; yozuvni bossangiz tanlov bekor qilinadi.
+    - "Hammani boshqarish" — bitta kompyuter katta oynada ochiladi va siz qilgan har bir
+      sichqoncha/klaviatura harakati barcha (yoki tanlangan) kompyuterlarda bir vaqtda takrorlanadi.
+      Masalan, hammada bir xil dasturni ochib, bir xil sozlashni qilish uchun. Ekran o'lchamlari
+      bir xil bo'lsa aniq ishlaydi. Katta oynadagi "Hammaga takrorlash" tugmasi bilan yoqiladi/o'chiriladi.
+
+  Ishlayotgan dasturlar
+    - Kompyuter ustida o'ng tugma → "Ishlayotgan dasturlar..." (yoki tepadagi "Dasturlar" tugmasi).
+      Ro'yxat har 4 soniyada yangilanadi: dastur nomi, oyna nomi, tavsifi, xotira.
+    - "Yopish" — tanlangan dasturni darhol yopadi.
+    - "Yopish va hamma kompyuterda taqiqlash" — yopadi va Bloklash ro'yxatiga qo'shadi.
+    - Nomi o'zgartirilgan dastur qizil rangda "(asli: ...)" bilan ko'rinadi. Masalan,
+      Minecraft.exe ni word.exe deb qayta nomlasa ham, bloklash uni asl nomidan taniydi.
+
+  Himoya (o'quvchi Observer'ni to'xtata olmasligi uchun)
+    - Agent SYSTEM huquqida ishlaydi; uning jarayonini oddiy foydalanuvchi yopa olmaydi.
+    - Xizmatni "To'xtatish" (Stop) tugmasi ishlamaydi — faqat o'rnatish/yangilash/o'chirish dasturi
+      to'xtata oladi. Agar baribir yopilsa: xizmat 1 soniyada, ekran qismi 1 soniyada qayta yonadi;
+      ikkalasi bir-birini kuzatib turadi.
+    - "Himoya rejimi" (Bloklash oynasida, odatda YOQIQ): o'quvchi kompyuterida Task Manager, cmd,
+      PowerShell, regedit, xizmatlar (mmc), msconfig, Process Explorer va shu kabilar ochilishi
+      bilan yopiladi.
+    - Biror dastur yopilsa yoki himoya ishlasa, plitkaning pastida 30 soniya to'q sariq xabar chiqadi
+      (masalan "Himoya: yopildi taskmgr"). Hammasi teacher.log ga ham yoziladi.
+    - Kompyuter siz o'chirmagan holda uzilsa (kabel sug'urildi, tarmoq o'chirildi), plitkada qizil
+      "ALOQA UZILDI 10:42" yozuvi qoladi.
+    - DIQQAT: o'quvchi kompyuterda ADMINISTRATOR bo'lmasligi kerak. Administrator har qanday dasturni
+      to'xtata oladi. O'quvchilar uchun "Standard user" hisob oching. BIOS'ga parol qo'ying.
+    - O'zingiz o'quvchi kompyuterida cmd/Task Manager ishlatmoqchi bo'lsangiz: Bloklash → Himoya
+      rejimini o'chiring. diagnostika.bat ishga tushganda himoya 5 daqiqaga o'zi to'xtaydi.
+
+  Tezlik
+    - Ekran o'zgarmasa, rasm qayta yuborilmaydi — tarmoq yuklamasi ancha kamayadi.
 
 YANGILANISH (o'z serveringizdan, qayta o'rnatishsiz) — v1.1.0 dan boshlab
   Dastur yangi versiyani o'zi yuklab oladi va o'zini almashtiradi. O'quvchi kompyuterlaridagi

@@ -43,7 +43,7 @@ namespace Observer.Agent
             else
                 Run("sc.exe", $"create {Paths.ServiceName} binPath= \"{bin}\" start= auto DisplayName= \"Observer Agent\"");
             Run("sc.exe", $"description {Paths.ServiceName} \"Observer sinf boshqaruvi agenti\"");
-            Run("sc.exe", $"failure {Paths.ServiceName} reset= 86400 actions= restart/3000/restart/3000/restart/3000");
+            Guard.HardenService();
 
             Log.W("5/7 Firewall qoidasi");
             Run("netsh.exe", "advfirewall firewall delete rule name=\"Observer Agent\"");
@@ -55,6 +55,7 @@ namespace Observer.Agent
                 sc.Start();
                 sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(20));
             }
+            Guard.ClearAllowStop();
             Log.W("7/7 xizmat ishga tushdi, worker kutilmoqda");
             Thread.Sleep(4000);
             bool worker = Process.GetProcessesByName("ObserverAgent").Any(p => p.Id != Process.GetCurrentProcess().Id && p.SessionId != 0);
@@ -97,19 +98,25 @@ namespace Observer.Agent
 
         public static bool ServiceExists() => ServiceController.GetServices().Any(s => s.ServiceName == Paths.ServiceName);
 
+        /// Stops the service. Since v1.2 the service refuses a plain Stop (students must not stop it), so an
+        /// administrator/SYSTEM caller first writes the allow-stop file, then sends the private stop command.
         public static void StopService()
         {
             try
             {
                 if (!ServiceExists()) return;
+                Guard.AllowStop();
                 using (var sc = new ServiceController(Paths.ServiceName))
                 {
-                    if (sc.Status != ServiceControllerStatus.Stopped)
-                    {
-                        sc.Stop();
-                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30));
-                    }
+                    if (sc.Status == ServiceControllerStatus.Stopped) return;
+                    if (sc.CanStop) sc.Stop();                       // agents older than v1.2
+                    else sc.ExecuteCommand(Guard.StopCommand);
+                    try { sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)); return; }
+                    catch (System.ServiceProcess.TimeoutException) { Log.W("stop service: 30 soniyada to'xtamadi, majburan yopiladi"); }
                 }
+                // last resort: switch off auto-restart, then kill (HardenService() turns it back on afterwards)
+                Run("sc.exe", $"failure {Paths.ServiceName} reset= 0 actions= \"\"");
+                KillWorkers(null);
             }
             catch (Exception ex) { Log.W("stop service: " + ex.Message); }
         }
@@ -118,6 +125,7 @@ namespace Observer.Agent
         public static void KillWorkers(string exceptPath)
         {
             int me = Process.GetCurrentProcess().Id;
+            try { Process.EnterDebugMode(); } catch { }   // the agent's processes deny "terminate" to non-SYSTEM callers
             foreach (var p in Process.GetProcessesByName("ObserverAgent"))
             {
                 try { if (p.Id != me) { p.Kill(); p.WaitForExit(5000); } } catch { }
@@ -144,7 +152,7 @@ namespace Observer.Agent
             Directory.SetAccessControl(dir, sec);
         }
 
-        static void Run(string exe, string args)
+        public static void Run(string exe, string args)
         {
             var p = Process.Start(new ProcessStartInfo(exe, args) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true });
             string o = p.StandardOutput.ReadToEnd();
@@ -178,7 +186,9 @@ namespace Observer.Agent
             Installer.StopService();
             Installer.KillWorkers(null);
             Installer.CopyWithRetry(Application.ExecutablePath, Paths.InstalledExe);
+            Guard.HardenService();
             using (var sc = new ServiceController(Paths.ServiceName)) sc.Start();
+            Guard.ClearAllowStop();
             Log.W("update applied");
         }
     }

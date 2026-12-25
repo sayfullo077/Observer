@@ -6,6 +6,8 @@ using System.Threading;
 
 namespace Observer.Teacher
 {
+    class ProcInfo { public int Pid; public string Name, Title, Path, Desc, Original; public long Mem; }
+
     class AgentInfo { public string Name, Mac, Version, User; public bool Locked, BlockEnabled; }
 
     /// One authenticated TCP connection to a student agent.
@@ -28,6 +30,8 @@ namespace Observer.Teacher
         public event Action<Conn> InfoReceived;
         public event Action<Conn, Image> ScreenReceived;
         public event Action<Conn> Closed;
+        public event Action<Conn, System.Collections.Generic.List<ProcInfo>> ProcsReceived;
+        public event Action<Conn, string> EventReceived;
 
         public Conn(string ip) { Ip = ip; }
         public bool Alive => !closed;
@@ -96,6 +100,17 @@ namespace Observer.Teacher
                             if (img != null) ScreenReceived?.Invoke(this, img);
                         }
                     }
+                    else if (type == Proto.Procs)
+                    {
+                        var r = Proto.Reader(p);
+                        int n = r.ReadInt32();
+                        var list = new System.Collections.Generic.List<ProcInfo>(n);
+                        for (int i = 0; i < n; i++)
+                            list.Add(new ProcInfo { Pid = r.ReadInt32(), Name = r.ReadString(), Title = r.ReadString(), Mem = r.ReadInt64(), Path = r.ReadString(), Desc = r.ReadString(), Original = r.ReadString() });
+                        ProcsReceived?.Invoke(this, list);
+                    }
+                    else if (type == Proto.Event)
+                        EventReceived?.Invoke(this, Proto.Reader(p).ReadString());
                 }
             }
             catch (Exception ex) { if (!closed) LastError = "aloqa uzildi: " + (ex.InnerException?.Message ?? ex.Message); }
@@ -152,5 +167,6 @@ namespace Observer.Teacher
         public bool UpdateSent;
         public string LastError = "", KeyPrint = "";
         public DateTime LastSeen;
+        public string LastEvent = ""; public DateTime LastEventAt, DroppedAt, PowerSentAt;
     }
 }
